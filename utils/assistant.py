@@ -25,6 +25,7 @@ import streamlit as st
 from utils import charts, data
 from utils.definitions import DEFINITIONS
 from utils.formatting import money_md
+from utils.localization import PAGE_TITLES, display_label
 
 AVATAR = str(Path(__file__).parent.parent / "static" / "icon.svg")
 STEP_PAUSE_S = 0.55
@@ -55,20 +56,20 @@ class Answer:
 
 
 QUESTIONS = {
-    "summary": "Summarize revenue for this view",
-    "mrr_change": "What drove the change in MRR?",
-    "plans": "Which plan is growing fastest?",
-    "at_risk": "Which accounts are at risk?",
-    "industry": "Which industries bring the most revenue?",
-    "usage": "When are customers most active?",
-    "pipeline": "How healthy is the pipeline?",
+    "summary": "总结当前视图的收入表现",
+    "mrr_change": "哪些因素推动了 MRR 变动？",
+    "plans": "哪个套餐增长最快？",
+    "at_risk": "哪些客户有流失风险？",
+    "industry": "哪些行业贡献的收入最多？",
+    "usage": "客户在哪些时段最活跃？",
+    "pipeline": "销售管道表现如何？",
 }
 
 # The questions suggested for each place the drawer opens from, best first.
 CONTEXTS = {
-    "Overview": ["summary", "mrr_change", "plans", "industry"],
-    "Accounts": ["at_risk", "industry", "plans"],
-    "Pipeline": ["pipeline", "summary"],
+    "overview": ["summary", "mrr_change", "plans", "industry"],
+    "accounts": ["at_risk", "industry", "plans"],
+    "pipeline": ["pipeline", "summary"],
     "mrr_by_plan": ["plans", "summary"],
     "mrr_bridge": ["mrr_change", "plans"],
     "usage": ["usage", "summary"],
@@ -81,23 +82,14 @@ CONTEXTS = {
 }
 
 ROUTES = [
-    ("pipeline", r"pipeline|deal|booking|quota|win rate|weighted|opportunit"),
-    ("at_risk", r"risk|health|renewal|save|retain"),
-    ("usage", r"usage|session|active|hour|busiest|when"),
-    ("industry", r"industr|vertical|sector"),
-    ("plans", r"plan|enterprise|starter|\bpro\b|tier|fastest"),
-    ("mrr_change", r"why|drove|driver|bridge|expan|contract|churn|change|move"),
-    ("summary", r"summar|overview|recap|how are we|kpi|arr|nrr|revenue"),
+    ("pipeline", r"销售管道|销售机会|商机|签单|配额|赢单率|加权预测|pipeline|deal|booking|quota|win rate|weighted|opportunit"),
+    ("at_risk", r"流失风险|风险客户|续约|健康度|risk|health|renewal|save|retain"),
+    ("usage", r"活跃|使用时段|会话|usage|session|active|hour|busiest|when"),
+    ("industry", r"行业|industr|vertical|sector"),
+    ("plans", r"套餐|企业版|专业版|入门版|增长最快|plan|enterprise|starter|\bpro\b|tier|fastest"),
+    ("mrr_change", r"变动|变化|驱动|因素|扩容|缩减|流失|why|drove|driver|bridge|expan|contract|churn|change|move"),
+    ("summary", r"总览|总结|概览|收入|留存|summar|overview|recap|how are we|kpi|arr|nrr|revenue"),
 ]
-
-
-DAY_NAMES = dict(
-    zip(
-        data.WEEKDAYS,
-        ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
-        strict=True,
-    )
-)
 
 
 def route(question: str) -> str:
@@ -122,8 +114,8 @@ def _book() -> tuple[data.Filters, pd.DataFrame, pd.DataFrame]:
 
 def _query_step(definition: str, filters: data.Filters, what: str) -> Step:
     return Step(
-        f"Queried {what} with your filters",
-        f"Querying {what}",
+        f"按当前筛选条件查询了{what}",
+        f"正在查询{what}",
         1.6,
         filters.describe(),
         code=DEFINITIONS[definition].sql,
@@ -132,8 +124,8 @@ def _query_step(definition: str, filters: data.Filters, what: str) -> Step:
 
 def _definition_step(definition: str) -> Step:
     return Step(
-        "Read the certified definition",
-        "Reading the certified definition",
+        "读取了已认证的指标口径",
+        "正在读取指标口径",
         0.9,
         f"**{DEFINITIONS[definition].title}:** {DEFINITIONS[definition].measures}",
     )
@@ -151,32 +143,30 @@ def summary() -> Answer:
         kpis["gross_churn"].iloc[1:].mean(),
     )
     drivers = {
-        "new customers": movements["new"],
-        "expansion": movements["expansion"],
+        "新增客户": movements["new"],
+        "扩容": movements["expansion"],
     }
     driver = max(drivers, key=drivers.get)
     text = (
-        f"**ARR is {money_md(arr_last)}, {pct(arr_last / arr_first - 1)} over the last "
-        f"{filters.months} months.** Net new MRR was {money_md(net_new)} last month, "
-        f"{'above' if net_new >= net_new_average else 'below'} the period average of "
-        f"{money_md(net_new_average)}.\n\n"
-        f"- **Retention:** net revenue retention is {kpis['nrr'].iloc[-1]:.1f}%.\n"
-        f"- **Churn:** monthly gross churn was {churn_last:.1f}%, against an average "
-        f"of {churn_average:.1f}%.\n"
-        f"- **Growth:** most of it came from {driver}, {money_md(drivers[driver])} of MRR "
-        "over the period.\n\n"
-        "The numbers use the same certified definitions as the KPI cards."
+        f"**ARR 为 {money_md(arr_last)}，最近 {filters.months} 个月变动 "
+        f"{pct(arr_last / arr_first - 1)}。** 上月净新增 MRR 为 {money_md(net_new)}，"
+        f"{'不低于' if net_new >= net_new_average else '低于'}期间平均值 "
+        f"{money_md(net_new_average)}。\n\n"
+        f"- **留存** · 净收入留存率为 {kpis['nrr'].iloc[-1]:.1f}%。\n"
+        f"- **流失** · 月度总流失率为 {churn_last:.1f}%，期间平均为 {churn_average:.1f}%。\n"
+        f"- **增长** · 主要来自{driver}，期间共贡献 {money_md(drivers[driver])} 的 MRR。\n\n"
+        "以上数据与指标卡使用相同的口径。"
     )
     return Answer(
         text,
         [
             _definition_step("revenue"),
-            _query_step("revenue", filters, "monthly MRR"),
+            _query_step("revenue", filters, "月度经常性收入"),
             Step(
-                "Compared last month with the period",
-                "Comparing last month with the period",
+                "对比了上月和所选期间",
+                "正在对比上月和所选期间",
                 1.1,
-                f"{len(accounts)} accounts · {filters.months + 1} months",
+                f"{len(accounts)} 个客户 · {filters.months + 1} 个月",
             ),
         ],
         followups=[QUESTIONS["mrr_change"], QUESTIONS["at_risk"]],
@@ -188,32 +178,32 @@ def mrr_change() -> Answer:
     m = data.mrr_movements(history, accounts.index, filters.months)
     gained, lost = m["new"] + m["expansion"], m["contraction"] + m["churn"]
     biggest = max(
-        ("expansion", m["expansion"]), ("new customers", m["new"]), key=lambda x: x[1]
+        ("扩容", m["expansion"]), ("新增客户", m["new"]), key=lambda x: x[1]
     )
     text = (
-        f"**MRR grew from {money_md(m['start'])} to {money_md(m['end'])} over the last "
-        f"{filters.months} months**, {pct(m['end'] / m['start'] - 1)}. The biggest driver "
-        f"was {biggest[0]}, at {money_md(biggest[1])}.\n\n"
-        f"- **Gained {money_md(gained)}:** {money_md(m['new'])} from new customers and "
-        f"{money_md(m['expansion'])} from expansion.\n"
-        f"- **Lost {money_md(lost)}:** {money_md(m['contraction'])} to contraction and "
-        f"{money_md(m['churn'])} to churn.\n\n"
-        f"For every dollar lost, it gained {money_md(gained / max(lost, 1))}."
+        f"**最近 {filters.months} 个月，MRR 从 {money_md(m['start'])} 变为 "
+        f"{money_md(m['end'])}**，变动 {pct(m['end'] / m['start'] - 1)}。"
+        f"主要增长来源为{biggest[0]}，贡献 {money_md(biggest[1])}。\n\n"
+        f"- **增加 {money_md(gained)}** · 新增客户贡献 {money_md(m['new'])}，"
+        f"扩容贡献 {money_md(m['expansion'])}。\n"
+        f"- **减少 {money_md(lost)}** · 缩减减少 {money_md(m['contraction'])}，"
+        f"流失减少 {money_md(m['churn'])}。\n\n"
+        f"每损失 1 美元，对应新增 {money_md(gained / max(lost, 1))}。"
     )
     return Answer(
         text,
         [
             _definition_step("mrr_bridge"),
-            _query_step("mrr_bridge", filters, "MRR movements"),
+            _query_step("mrr_bridge", filters, "MRR 变动"),
             Step(
-                "Split the change into movements",
-                "Splitting the change into movements",
+                "拆解了 MRR 变动",
+                "正在拆解 MRR 变动",
                 1.0,
-                "New, expansion, contraction, and churn, per account.",
+                "按客户计算新增、扩容、缩减和流失。",
             ),
         ],
         chart=charts.mrr_bridge(m),
-        chart_alt="MRR bridge from the start to the end of the period",
+        chart_alt="从期初到期末的 MRR 变动",
         followups=[QUESTIONS["plans"], QUESTIONS["at_risk"]],
     )
 
@@ -229,18 +219,18 @@ def plans() -> Answer:
     forecast = data.mrr_forecast(monthly).iloc[-1][fastest]
     table = pd.DataFrame(
         {
-            "Plan": monthly.columns,
+            "plan": monthly.columns.map(display_label),
             "MRR now": monthly.iloc[-1].values,
             "Growth": growth.astype(float).values,
             "Share": share.values,
         }
     ).sort_values("Growth", ascending=False)
     text = (
-        f"**{fastest} is growing fastest: up {float(growth[fastest]):.1%} over the last "
-        f"{filters.months} months, to {money_md(monthly.iloc[-1][fastest])} of MRR.** At "
-        f"its recent pace, it reaches {money_md(forecast)} in three months.\n\n"
+        f"**{display_label(fastest)}增长最快，近 {filters.months} 个月变动 "
+        f"{float(growth[fastest]):.1%}，当前 MRR 为 {money_md(monthly.iloc[-1][fastest])}。** "
+        f"按近期增速预计 3 个月后达到 {money_md(forecast)}。\n\n"
         + "\n".join(
-            f"- **{row.Plan}:** {pct(row.Growth)}, {row.Share:.0%} of MRR"
+            f"- **{row.plan}** · 变动 {pct(row.Growth)}，占当前 MRR 的 {row.Share:.0%}"
             for row in table.itertuples()
         )
     )
@@ -248,12 +238,12 @@ def plans() -> Answer:
         text,
         [
             _definition_step("mrr_by_plan"),
-            _query_step("mrr_by_plan", filters, "MRR by plan"),
+            _query_step("mrr_by_plan", filters, "各套餐的 MRR"),
             Step(
-                "Projected each plan's recent growth",
-                "Projecting each plan's growth",
+                "按近期增长率预测了各套餐的 MRR",
+                "正在预测各套餐的 MRR",
                 1.0,
-                "Average monthly growth over the last six months, three months ahead.",
+                "按近 6 个月的平均月增长率预测未来 3 个月。",
             ),
         ],
         table=table,
@@ -270,28 +260,29 @@ def at_risk() -> Answer:
         <= pd.Timestamp(date.today() + timedelta(days=90))
     ]
     if risky.empty:
-        text = "**No accounts are at risk in this view.** Every active account has a healthy or watch-level score."
+        text = "**当前筛选范围内没有流失风险客户。**"
     else:
         top = risky.iloc[0]
         text = (
-            f"**{len(risky)} accounts are at risk, with {money_md(risky['mrr'].sum())} of MRR**, "
-            f"{risky['mrr'].sum() / active['mrr'].sum():.0%} of the total. "
-            f"{len(soon)} of them renew in the next 90 days.\n\n"
-            f"The largest is **{top['name']}** ({top['plan']}, {money_md(top['mrr'])} MRR, "
-            f"health {top['health']}/100), owned by {top['owner']}. It renews "
-            f"{pd.Timestamp(top['renewal_date']):%b %-d}."
+            f"**{len(risky)} 个客户有流失风险，涉及 {money_md(risky['mrr'].sum())} 的 MRR**，"
+            f"占总额的 {risky['mrr'].sum() / active['mrr'].sum():.0%}。"
+            f"其中 {len(soon)} 个客户将在未来 90 天内续约。\n\n"
+            f"其中 MRR 最高的是 **{top['name']}**，使用{display_label(top['plan'])}，"
+            f"MRR 为 {money_md(top['mrr'])}，健康度为 {top['health']}/100。"
+            f"负责人为 {top['owner']}，续约日为 {pd.Timestamp(top['renewal_date']):%Y-%m-%d}。"
         )
     table = risky.head(6)[["name", "plan", "mrr", "health", "renewal_date", "owner"]]
+    table = table.assign(plan=table["plan"].map(display_label))
     return Answer(
         text,
         [
             _definition_step("health_scatter"),
-            _query_step("accounts", filters, "the customer book"),
+            _query_step("accounts", filters, "客户档案"),
             Step(
-                "Checked upcoming renewals",
-                "Checking upcoming renewals",
+                "查看了即将续约的客户",
+                "正在查看即将续约的客户",
                 0.9,
-                f"{len(soon)} at-risk renewals in the next 90 days.",
+                f"未来 90 天内有 {len(soon)} 个风险客户需要续约。",
             ),
         ],
         table=table,
@@ -311,20 +302,19 @@ def industry() -> Answer:
     average = totals["sum"] / totals["count"]
     first, last = totals.index[0], totals.index[-1]
     text = (
-        f"**{first} brings the most revenue: {money_md(totals.loc[first, 'sum'])} of MRR, "
-        f"{share[first]:.0%} of the total**, across {totals.loc[first, 'count']} accounts. "
-        f"{last} brings the least, {share[last]:.0%}.\n\n"
-        f"The biggest accounts are in {average.idxmax()}, at {money_md(average.max())} of MRR "
-        "each on average."
+        f"**{display_label(first)}行业贡献最多，MRR 为 {money_md(totals.loc[first, 'sum'])}，"
+        f"占总额的 {share[first]:.0%}**，来自 {totals.loc[first, 'count']} 个客户。"
+        f"{display_label(last)}行业占比最低，为 {share[last]:.0%}。\n\n"
+        f"{display_label(average.idxmax())}行业的客户平均 MRR 最高，为 {money_md(average.max())}。"
     )
     return Answer(
         text,
         [
             _definition_step("industry_mix"),
-            _query_step("industry_mix", filters, "MRR by industry"),
+            _query_step("industry_mix", filters, "各行业的 MRR"),
         ],
         chart=charts.industry_mix(totals["sum"].reindex(data.INDUSTRIES, fill_value=0)),
-        chart_alt="Share of MRR by industry",
+        chart_alt="各行业 MRR 占比",
         followups=[QUESTIONS["at_risk"], QUESTIONS["plans"]],
     )
 
@@ -338,17 +328,16 @@ def usage() -> Answer:
     )
     quietest = matrix.sum(axis=1).idxmin()
     text = (
-        f"**Customers are most active on {DAY_NAMES[day]}s at {hour}:00 UTC.** "
-        f"Weekdays carry {weekday_share:.0%} of sessions, and {DAY_NAMES[quietest]} is "
-        "the quietest day.\n\n"
-        f"That makes {DAY_NAMES[quietest]} the safest window for maintenance, and "
-        f"{DAY_NAMES[day]} the best day to ship visible changes."
+        f"**客户在{display_label(day)} {hour:02d}:00 UTC 最活跃。** "
+        f"工作日会话量占 {weekday_share:.0%}，{display_label(quietest)}会话量最少。\n\n"
+        f"按这一使用规律，{display_label(quietest)}适合安排维护，"
+        f"{display_label(day)}适合发布需要客户关注的更新。"
     )
     return Answer(
         text,
         [
             _definition_step("usage"),
-            _query_step("usage", filters, "product sessions"),
+            _query_step("usage", filters, "产品会话"),
         ],
         followups=[QUESTIONS["summary"]],
     )
@@ -364,7 +353,7 @@ def pipeline() -> Answer:
     win_rate = (closed["stage"] == "Closed won").mean() if len(closed) else 0
     if open_deals.empty:
         return Answer(
-            "**There are no open deals in this view.** Widen the filters to see the pipeline.",
+            "**当前筛选范围内没有进行中的销售机会。** 可放宽筛选条件查看。",
             [],
         )
     by_stage = (
@@ -374,26 +363,25 @@ def pipeline() -> Answer:
     )
     largest = open_deals.sort_values("amount", ascending=False).iloc[0]
     text = (
-        f"**Open pipeline is {money_md(open_deals['amount'].sum())} across "
-        f"{len(open_deals)} deals, with a weighted forecast of "
-        f"{money_md(open_deals['weighted'].sum())}.** The win rate on closed deals is "
-        f"{win_rate:.0%}.\n\n"
-        f"- **Most value sits in {by_stage.idxmax()}:** {money_md(by_stage.max())}.\n"
-        f"- **Late stage:** {money_md(by_stage['Negotiation'])} is in negotiation.\n"
-        f"- **Largest open deal:** {largest['account']}, {money_md(largest['amount'])} in "
-        f"{largest['stage'].lower()}, owned by {largest['owner']}."
+        f"**{len(open_deals)} 个进行中的销售机会总额为 {money_md(open_deals['amount'].sum())}，"
+        f"加权预测金额为 {money_md(open_deals['weighted'].sum())}。** "
+        f"已关闭机会的赢单率为 {win_rate:.0%}。\n\n"
+        f"- **金额最高的阶段** · {display_label(by_stage.idxmax())}，{money_md(by_stage.max())}。\n"
+        f"- **商务谈判阶段** · {money_md(by_stage['Negotiation'])}。\n"
+        f"- **金额最高的进行中机会** · {largest['account']}，金额 {money_md(largest['amount'])}，"
+        f"处于{display_label(largest['stage'])}阶段，负责人为 {largest['owner']}。"
     )
     return Answer(
         text,
         [
             _definition_step("pipeline"),
-            _query_step("pipeline", filters, "open and closed deals"),
+            _query_step("pipeline", filters, "进行中和已关闭的销售机会"),
             Step(
-                "Weighted each deal by its stage",
-                "Weighting deals by stage",
+                "按销售阶段加权计算了各机会的金额",
+                "正在按销售阶段加权计算机会金额",
                 0.9,
                 " · ".join(
-                    f"{s} {p:.0%}"
+                    f"{display_label(s)} {p:.0%}"
                     for s, p in data.STAGE_PROBABILITY.items()
                     if s in data.OPEN_STAGES
                 ),
@@ -405,11 +393,9 @@ def pipeline() -> Answer:
 
 def help_answer(context: str) -> Answer:
     return Answer(
-        "This demo plays back a few analyses of the dashboard's data, so it can't answer "
-        "that one yet. It doesn't call a model. Try one of the questions below. Each "
-        "answer uses your current filters.",
+        "演示助手提供预设的数据分析。可选择下方的问题，答案会按当前筛选条件计算。",
         [],
-        followups=[QUESTIONS[i] for i in CONTEXTS.get(context, CONTEXTS["Overview"])],
+        followups=[QUESTIONS[i] for i in CONTEXTS.get(context, CONTEXTS["overview"])],
     )
 
 
@@ -433,41 +419,41 @@ def answer(question: str, context: str) -> Answer:
 
 
 def _title(context: str) -> str:
-    return DEFINITIONS[context].title if context in DEFINITIONS else f"{context} page"
+    return DEFINITIONS[context].title if context in DEFINITIONS else PAGE_TITLES.get(context, context)
 
 
 def _words(text: str) -> Iterator[str]:
-    for token in re.findall(r"\s*\S+", text):
+    for token in re.findall(r"\s*(?:[\u3400-\u9fff]{1,6}|[^\s\u3400-\u9fff]+)|\s+$", text):
         time.sleep(WORD_PAUSE_S)
         yield token
 
 
 TABLE_COLUMNS = {
-    "name": st.column_config.TextColumn("Account"),
-    "plan": st.column_config.TextColumn("Plan"),
+    "name": st.column_config.TextColumn("客户"),
+    "plan": st.column_config.TextColumn("套餐"),
     "mrr": st.column_config.NumberColumn("MRR", format="$%,d"),
     "health": st.column_config.ProgressColumn(
-        "Health", min_value=0, max_value=100, format="%d", color="auto", width="small"
+        "健康度", min_value=0, max_value=100, format="%d", color="auto", width="small"
     ),
-    "renewal_date": st.column_config.DateColumn("Renewal", format="MMM D"),
-    "owner": st.column_config.TextColumn("Owner"),
-    "MRR now": st.column_config.NumberColumn(format="$%,d"),
-    "Growth": st.column_config.NumberColumn(format="percent"),
-    "Share": st.column_config.NumberColumn(format="percent"),
+    "renewal_date": st.column_config.DateColumn("续约日期", format="MM-DD"),
+    "owner": st.column_config.TextColumn("负责人"),
+    "MRR now": st.column_config.NumberColumn("当前 MRR", format="$%,d"),
+    "Growth": st.column_config.NumberColumn("增长率", format="percent"),
+    "Share": st.column_config.NumberColumn("占比", format="percent"),
 }
 
 
 def _steps(reply: Answer, *, live: bool) -> None:
     if not reply.steps:
         return
-    done = f"Thought for {reply.thinking_seconds} seconds"
+    done = f"分析用时 {reply.thinking_seconds} 秒"
     if not live:
         with st.status(done, type="compact", state="complete"):
             for step in reply.steps:
                 with st.status(step.label, type="step", state="complete"):
                     _step_details(step)
         return
-    with st.status(":shimmer[Thinking]", type="compact", expanded=True) as thinking:
+    with st.status(":shimmer[正在分析]", type="compact", expanded=True) as thinking:
         for step in reply.steps:
             with st.status(
                 f":shimmer[{step.running}]", type="step", expanded=True
@@ -494,7 +480,7 @@ def _extras(reply: Answer) -> None:
 
 def _feedback(message_id: str) -> None:
     if st.session_state.get(f"ai_feedback_{message_id}") is not None:
-        st.toast("Thanks for the feedback.", icon=":material/check:")
+        st.toast("感谢反馈。", icon=":material/check:")
 
 
 def _render(message: dict[str, Any]) -> None:
@@ -516,7 +502,7 @@ def _render(message: dict[str, Any]) -> None:
             )
 
 
-@st.dialog("Ask AI", position="right", width=560, icon=":material/auto_awesome:")
+@st.dialog("问 AI", position="right", width=560, icon=":material/auto_awesome:")
 def ask_ai_drawer(context: str) -> None:
     """A chat about one card or page, with the toolbar filters as its scope."""
     filters = data.current_filters()
@@ -529,14 +515,13 @@ def ask_ai_drawer(context: str) -> None:
 
     if not messages:
         st.markdown(
-            f"Ask about **{_title(context)}**. Answers use the same certified metrics "
-            "and your current filters."
+            f"可以询问**{_title(context)}**相关的数据。答案使用已认证的指标和当前筛选条件。"
         )
     for message in messages:
         _render(message)
 
     if not messages:
-        options = [QUESTIONS[i] for i in CONTEXTS.get(context, CONTEXTS["Overview"])]
+        options = [QUESTIONS[i] for i in CONTEXTS.get(context, CONTEXTS["overview"])]
     else:
         last = messages[-1]
         options = last["answer"].followups if last["role"] == "assistant" else []
@@ -548,7 +533,7 @@ def ask_ai_drawer(context: str) -> None:
     live = st.container()
     slot = st.empty()
     typed = st.chat_input(
-        "Ask about this view",
+        "询问当前视图的数据",
         key=f"ai_input_{context}",
         submit_mode="disable",
     )
@@ -558,7 +543,7 @@ def ask_ai_drawer(context: str) -> None:
         if options:
             with slot.container():
                 st.pills(
-                    "Suggestions", options, label_visibility="collapsed", key=pills_key
+                    "建议问题", options, label_visibility="collapsed", key=pills_key
                 )
         return
 

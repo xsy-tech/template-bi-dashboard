@@ -21,6 +21,7 @@ from utils.components import (
     section_header,
 )
 from utils.definitions import DEFINITIONS
+from utils.localization import display_label
 from utils.formatting import change, money, signed_pct, signed_pts
 
 import streamlit as st
@@ -32,10 +33,10 @@ CHART_HEIGHT = 320
 USAGE_HEIGHT = 260
 DRILLDOWN_HEIGHT = 444  # The industry and top-accounts cards
 KPIS = {
-    "arr": ("Annual recurring revenue", ":material/payments:", "area"),
-    "net_new_mrr": ("Net new MRR", ":material/trending_up:", "bar"),
-    "nrr": ("Net revenue retention", ":material/autorenew:", "line"),
-    "gross_churn": ("Monthly gross churn", ":material/trending_down:", "bar"),
+    "arr": ("年度经常性收入", ":material/payments:", "area"),
+    "net_new_mrr": ("净新增 MRR", ":material/trending_up:", "bar"),
+    "nrr": ("净收入留存率", ":material/autorenew:", "line"),
+    "gross_churn": ("月度总流失率", ":material/trending_down:", "bar"),
 }
 
 filters = data.current_filters()
@@ -55,19 +56,19 @@ def kpi_card(kpi: str, filters: data.Filters) -> None:
     ids = data.filter_accounts(accounts, filters).index
     series = data.monthly_kpis(history, ids, filters.months)[kpi]
     first, last = series.iloc[0], series.iloc[-1]
-    window = f"vs. {filters.months} months ago"
+    window = f"较 {filters.months} 个月前"
     if kpi == "arr":
         value, delta, description = money(last), signed_pct(change(last, first)), window
     elif kpi == "net_new_mrr":
         average = series.iloc[1:-1].mean()
         value, delta = money(last), signed_pct(change(last, average))
-        description = "vs. period average"
+        description = "较期间平均值"
     elif kpi == "nrr":
         value, delta, description = f"{last:.1f}%", signed_pts(last - first), window
     else:
         value = f"{last:.1f}%"
         delta = signed_pts(last - series.iloc[1:].mean())
-        description = "vs. period average"
+        description = "较期间平均值"
     label, icon, chart_type = KPIS[kpi]
     st.metric(
         f"{label} :green[:material/verified:]",
@@ -89,21 +90,21 @@ def mrr_growth_card(filters: data.Filters) -> None:
     """MRR by plan, with a $/% view and a menu with forecast and comparison."""
     with st.container(border=True, height="stretch"):
         controls = card_header(
-            "MRR by plan", "Monthly recurring revenue, stacked by plan", certified=True
+            "各套餐的 MRR", "按套餐堆叠展示月度经常性收入", certified=True
         )
         view = controls.segmented_control(
-            "View",
+            "显示方式",
             ["$", "%"],
             default="$",
             required=True,
             key="growth_view",
             label_visibility="collapsed",
-            help="Show absolute MRR or each plan's share",
+            help="显示 MRR 金额或各套餐占比",
         )
         card_menu(
             controls,
             "mrr_by_plan",
-            {"mrr_forecast": "forecast", "mrr_compare": "last year"},
+            {"mrr_forecast": "预测", "mrr_compare": "上年同期"},
         )
         with st.skeleton(height=CHART_HEIGHT):
             accounts, history = data.load_book()
@@ -126,7 +127,7 @@ def mrr_growth_card(filters: data.Filters) -> None:
                     milestones=data.milestones(filters),
                 ),
                 height=CHART_HEIGHT,
-                alt="Monthly recurring revenue by plan over time; Enterprise contributes most",
+                alt="各套餐的月度经常性收入趋势",
             )
 
 
@@ -138,10 +139,7 @@ def mrr_bridge_chart(filters: data.Filters) -> None:
     st.echarts_chart(
         charts.mrr_bridge(movements),
         height=CHART_HEIGHT,
-        alt=(
-            f"MRR grew from {money(movements['start'])} to {money(movements['end'])}, "
-            "mostly from expansion"
-        ),
+        alt=f"MRR 从 {money(movements['start'])} 变为 {money(movements['end'])}",
     )
 
 
@@ -151,7 +149,7 @@ def usage_chart(filters: data.Filters) -> None:
     st.echarts_chart(
         charts.usage_heatmap(matrix),
         height=USAGE_HEIGHT,
-        alt="Product sessions by weekday and UTC hour, busiest on weekday afternoons",
+        alt="按星期和 UTC 小时统计的产品会话量",
     )
 
 
@@ -172,8 +170,8 @@ def industry_drilldown(filters: data.Filters) -> None:
     mix_col, table_col = st.columns([2, 3])
     with mix_col.container(border=True, height="stretch"):
         controls = card_header(
-            "Revenue by industry",
-            "Click a slice to filter the accounts",
+            "各行业收入",
+            "点击扇区筛选客户",
             certified=True,
         )
         card_menu(controls, "industry_mix")
@@ -181,7 +179,7 @@ def industry_drilldown(filters: data.Filters) -> None:
             charts.industry_mix(by_industry),
             on_select="rerun",
             height=CHART_HEIGHT + 40,
-            alt="Share of MRR by industry",
+            alt="各行业 MRR 占比",
         )
 
     selected = [
@@ -194,32 +192,34 @@ def industry_drilldown(filters: data.Filters) -> None:
 
     with table_col.container(border=True, height="stretch"):
         controls = card_header(
-            "Top accounts",
-            f"{selected[0]} customers by MRR"
+            "重要客户",
+            f"{display_label(selected[0])}行业客户，按 MRR 排列"
             if selected
-            else "Largest customers by MRR",
+            else "按 MRR 从高到低排列",
         )
         if selected:
-            controls.badge(selected[0], icon=":material/filter_alt:", color="primary")
+            controls.badge(
+                display_label(selected[0]), icon=":material/filter_alt:", color="primary"
+            )
         table = account_table(top)
         st.dataframe(
             table,
             column_config=account_columns(compact=True, key="top_accounts_click"),
             hide_index=True,
             height=CHART_HEIGHT + 40,
-            alt="Top accounts by monthly recurring revenue",
+            alt="按月度经常性收入排列的重要客户",
         )
         open_clicked_account(table, "top_accounts_click")
 
 
 actions = section_header(
-    "Revenue",
-    help="Certified metrics, owned by revenue operations and refreshed hourly.",
+    "收入",
+    help="经认证的指标，由收入运营团队负责，每小时更新。",
     sql="revenue",
 )
-actions.badge("Live", icon=":material/radio_button_checked:", color="green")
+actions.badge("实时", icon=":material/radio_button_checked:", color="green")
 actions.download_button(
-    "Export",
+    "导出",
     export_csv,
     file_name="nimbus_accounts.csv",
     mime="text/csv",
@@ -239,8 +239,8 @@ with growth_col:
     mrr_growth_card(filters)
 with bridge_col.container(border=True, height="stretch"):
     controls = card_header(
-        "MRR bridge",
-        f"How MRR moved over the last {filters.months} months",
+        "MRR 变动",
+        f"最近 {filters.months} 个月的 MRR 变动",
         certified=True,
     )
     card_menu(controls, "mrr_bridge")
@@ -249,8 +249,8 @@ with bridge_col.container(border=True, height="stretch"):
 
 with st.container(border=True):
     controls = card_header(
-        "When customers use Nimbus",
-        "Product sessions by weekday and hour (UTC) — shifts with the region filter",
+        "Nimbus 使用时段",
+        "按星期和 UTC 小时统计产品会话量，随地区筛选变化",
         certified=True,
     )
     card_menu(controls, "usage")

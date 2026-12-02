@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeAlias
 import streamlit as st
 from utils import assistant, charts, data
 from utils.definitions import DEFINITIONS
+from utils.localization import display_label
 from utils.formatting import change, money, signed_pct
 
 if TYPE_CHECKING:
@@ -44,14 +45,14 @@ STAGE_COLORS: dict[str, BadgeColor] = {
     "Closed lost": "red",
 }
 
-VIEW_ACTION = ":material/side_navigation: View"
+VIEW_ACTION = ":material/side_navigation: 查看"
 # Marks a certified metric, like a verified badge in a BI tool.
 VERIFIED = ":green-badge[:material/verified:]"
 _CARD_ACTIONS = {
-    "ask": ":material/auto_awesome: Ask AI",
-    "measured": ":material/menu_book: What's measured",
-    "sql": ":material/data_object: SQL query",
-    "feedback": ":material/rate_review: Feedback",
+    "ask": ":material/auto_awesome: 问 AI",
+    "measured": ":material/menu_book: 指标口径",
+    "sql": ":material/data_object: SQL 查询",
+    "feedback": ":material/rate_review: 反馈",
 }
 
 
@@ -72,7 +73,7 @@ def section_header(
         )
     if sql:
         with actions.popover("SQL", icon=":material/data_object:", type="tertiary"):
-            st.caption(f"Query behind **{DEFINITIONS[sql].title}**")
+            st.caption(f"**{DEFINITIONS[sql].title}** 使用的查询")
             st.code(DEFINITIONS[sql].sql, language="sql", width=560)
     return actions
 
@@ -116,8 +117,8 @@ def card_menu(
     def label(option: str) -> str:
         if option in toggles:
             if st.session_state.get(option, False):
-                return f":material/visibility_off: Hide {toggles[option]}"
-            return f":material/add_chart: Show {toggles[option]}"
+                return f":material/visibility_off: 隐藏{toggles[option]}"
+            return f":material/add_chart: 显示{toggles[option]}"
         return _CARD_ACTIONS[option]
 
     def flip_toggle() -> None:
@@ -132,7 +133,7 @@ def card_menu(
         format_func=label,
         type="tertiary",
         key=key,
-        help="More options",
+        help="更多选项",
         on_click=flip_toggle,
     )
     if choice == "ask":
@@ -145,40 +146,40 @@ def card_menu(
         feedback_dialog(card)
 
 
-@st.dialog("What's measured", position="right", width=520, icon=":material/menu_book:")
+@st.dialog("指标口径", position="right", width=520, icon=":material/menu_book:")
 def definition_drawer(card: str) -> None:
     definition = DEFINITIONS[card]
     st.subheader(definition.title, anchor=False)
     with st.container(horizontal=True, gap="small"):
-        st.badge("Certified", icon=":material/verified:", color="green")
+        st.badge("已认证", icon=":material/verified:", color="green")
         st.badge(definition.owner, icon=":material/groups:", color="gray")
         st.badge(definition.refresh, icon=":material/update:", color="gray")
     st.markdown(definition.measures)
-    st.markdown("**Query**")
+    st.markdown("**查询**")
     st.code(definition.sql, language="sql")
 
 
-@st.dialog("SQL query", width="medium", icon=":material/data_object:")
+@st.dialog("SQL 查询", width="medium", icon=":material/data_object:")
 def sql_dialog(card: str) -> None:
     definition = DEFINITIONS[card]
     st.caption(
-        f"Query behind **{definition.title}**, refreshed {definition.refresh.lower()}"
+        f"**{definition.title}** 使用的查询，{definition.refresh}更新"
     )
     st.code(definition.sql, language="sql")
 
 
-@st.dialog("Feedback", icon=":material/rate_review:")
+@st.dialog("反馈", icon=":material/rate_review:")
 def feedback_dialog(card: str) -> None:
     definition = DEFINITIONS[card]
-    st.markdown(f"Is **{definition.title}** correct and useful?")
+    st.markdown(f"**{definition.title}** 准确且有用吗？")
     rating = st.feedback("thumbs", key=f"{card}_rating")
     st.text_area(
-        "Comment",
-        placeholder="What's missing or looks wrong?",
+        "补充说明",
+        placeholder="有哪些信息缺失或需要更正？",
         key=f"{card}_comment",
     )
-    if st.button("Send", type="primary", disabled=rating is None, key=f"{card}_send"):
-        st.toast(f"Thanks! {definition.owner} will review it.", icon=":material/check:")
+    if st.button("提交", type="primary", disabled=rating is None, key=f"{card}_send"):
+        st.toast(f"感谢反馈！{definition.owner}将查看你的意见。", icon=":material/check:")
         st.rerun()
 
 
@@ -190,18 +191,20 @@ def account_columns(*, compact: bool = False, key: str) -> dict[str, Any]:
             type="tertiary",
             pinned=True,
             key=key,
-            help="Open account details",
+            help="打开客户详情",
         ),
-        "name": st.column_config.TextColumn("Account", pinned=True),
+        "name": st.column_config.TextColumn("客户", pinned=True),
         "plan": st.column_config.MultiselectColumn(
-            "Plan", options=data.PLANS, color=[PLAN_COLORS[p] for p in data.PLANS]
+            "套餐",
+            options=list(map(display_label, data.PLANS)),
+            color=[PLAN_COLORS[p] for p in data.PLANS],
         ),
         "mrr": st.column_config.NumberColumn("MRR", format="$%,d"),
         "mrr_trend": st.column_config.AreaChartColumn(
-            "Trend", color="auto", y_min=0, width="small"
+            "趋势", color="auto", y_min=0, width="small"
         ),
         "health": st.column_config.ProgressColumn(
-            "Health",
+            "健康度",
             min_value=0,
             max_value=100,
             format="%d",
@@ -209,18 +212,18 @@ def account_columns(*, compact: bool = False, key: str) -> dict[str, Any]:
             width="small",
         ),
         "status": st.column_config.MultiselectColumn(
-            "Status",
-            options=data.STATUSES,
+            "状态",
+            options=list(map(display_label, data.STATUSES)),
             color=[STATUS_COLORS[s] for s in data.STATUSES],
         ),
         "products": st.column_config.MultiselectColumn(
-            "Products", options=data.PRODUCTS, color="auto"
+            "产品", options=list(map(display_label, data.PRODUCTS)), color="auto"
         ),
-        "region": st.column_config.TextColumn("Region"),
-        "industry": st.column_config.TextColumn("Industry"),
-        "seats": st.column_config.NumberColumn("Seats", format="localized"),
-        "owner": st.column_config.TextColumn("Owner"),
-        "renewal_date": st.column_config.DateColumn("Renewal", format="MMM D, YYYY"),
+        "region": st.column_config.TextColumn("地区"),
+        "industry": st.column_config.TextColumn("行业"),
+        "seats": st.column_config.NumberColumn("席位数", format="localized"),
+        "owner": st.column_config.TextColumn("负责人"),
+        "renewal_date": st.column_config.DateColumn("续约日期", format="YYYY-MM-DD"),
     }
     if compact:
         for column in ("status", "region", "industry", "seats", "owner", "products"):
@@ -232,8 +235,13 @@ def account_table(accounts: pd.DataFrame) -> pd.DataFrame:
     """Shape accounts for display: list-valued badge columns and a view button."""
     table = accounts.copy()
     table["view"] = VIEW_ACTION
-    table["plan"] = table["plan"].map(lambda value: [value])
-    table["status"] = table["status"].map(lambda value: [value])
+    table["plan"] = table["plan"].map(lambda value: [display_label(value)])
+    table["status"] = table["status"].map(lambda value: [display_label(value)])
+    table["products"] = table["products"].map(
+        lambda values: list(map(display_label, values))
+    )
+    table["region"] = table["region"].map(display_label)
+    table["industry"] = table["industry"].map(display_label)
     order = ["view", "name", "plan", "mrr", "mrr_trend", "health", "status", "products"]
     rest = ["region", "industry", "seats", "owner", "renewal_date"]
     return table[order + rest]
@@ -246,7 +254,7 @@ def open_clicked_account(table: pd.DataFrame, key: str) -> None:
         account_drawer(table.index[click.row])
 
 
-@st.dialog("Account details", position="right", width=560, icon=":material/domain:")
+@st.dialog("客户详情", position="right", width=560, icon=":material/domain:")
 def account_drawer(account_id: str) -> None:
     accounts, history = data.load_book()
     account = accounts.loc[account_id].to_dict()
@@ -254,13 +262,13 @@ def account_drawer(account_id: str) -> None:
     st.subheader(account["name"], anchor=False)
     with st.container(horizontal=True, gap="small"):
         st.badge(
-            account["plan"],
+            display_label(account["plan"]),
             icon=":material/workspace_premium:",
             color=PLAN_COLORS[account["plan"]],
         )
-        st.badge(account["region"], icon=":material/public:", color="gray")
+        st.badge(display_label(account["region"]), icon=":material/public:", color="gray")
         st.badge(
-            account["status"],
+            display_label(account["status"]),
             icon=STATUS_ICONS[account["status"]],
             color=STATUS_COLORS[account["status"]],
         )
@@ -272,25 +280,25 @@ def account_drawer(account_id: str) -> None:
         "MRR",
         money(account["mrr"]),
         signed_pct(change(account["mrr"], three_months_ago)),
-        delta_description="vs. 3 months ago",
+        delta_description="较 3 个月前",
         border=True,
         height="stretch",
     )
-    seats_col.metric("Seats", f"{account['seats']:,}", border=True, height="stretch")
+    seats_col.metric("席位数", f"{account['seats']:,}", border=True, height="stretch")
     health_col.metric(
-        "Health", f"{account['health']}/100", border=True, height="stretch"
+        "健康度", f"{account['health']}/100", border=True, height="stretch"
     )
 
     with st.container(border=True):
-        st.markdown("**MRR history**")
+        st.markdown("**MRR 历史趋势**")
         st.echarts_chart(
             charts.account_mrr(mrr_history),
             height=200,
-            alt=f"Monthly recurring revenue history for {account['name']}",
+            alt=f"{account['name']} 的月度经常性收入历史",
         )
 
     with st.container(border=True):
-        st.markdown("**Product adoption**")
+        st.markdown("**产品使用情况**")
         peers = accounts[accounts["plan"] == account["plan"]]
         plan_average = [
             sum(values) / len(peers) for values in zip(*peers["adoption"], strict=True)
@@ -298,39 +306,39 @@ def account_drawer(account_id: str) -> None:
         st.echarts_chart(
             charts.product_adoption(account["adoption"], plan_average),
             height=280,
-            alt=f"Product adoption of {account['name']} compared with the {account['plan']} plan average",
+            alt=f"{account['name']} 的产品使用情况与同套餐平均值对比",
         )
 
-    products = " ".join(f":violet-badge[{product}]" for product in account["products"])
+    products = " ".join(f":violet-badge[{display_label(product)}]" for product in account["products"])
     st.table(
         {
-            ":material/person: Customer success": account["owner"],
-            ":material/factory: Industry": account["industry"],
-            ":material/calendar_month: Customer since": account[
+            ":material/person: 客户成功负责人": account["owner"],
+            ":material/factory: 行业": display_label(account["industry"]),
+            ":material/calendar_month: 开始合作日期": account[
                 "customer_since"
-            ].strftime("%b %d, %Y"),
-            ":material/event_repeat: Renewal": account["renewal_date"].strftime(
-                "%b %d, %Y"
+            ].strftime("%Y-%m-%d"),
+            ":material/event_repeat: 续约日期": account["renewal_date"].strftime(
+                "%Y-%m-%d"
             ),
             ":material/sentiment_satisfied: NPS": str(account["nps"]),
-            ":material/widgets: Products": products,
+            ":material/widgets: 产品": products,
         },
         border="horizontal",
-        alt=f"Key facts about {account['name']}",
+        alt=f"{account['name']} 的基本信息",
     )
 
     with st.container(horizontal=True, horizontal_alignment="right"):
         action = st.menu_button(
-            "Actions",
+            "操作",
             [
-                ":material/event: Schedule QBR",
-                ":material/mail: Email champion",
-                ":material/flag: Flag for review",
+                ":material/event: 安排季度业务回顾",
+                ":material/mail: 联系客户联系人",
+                ":material/flag: 标记待审核",
             ],
             icon=":material/bolt:",
             key="drawer_actions",
         )
-        if st.button("Done", type="primary", key="drawer_done"):
+        if st.button("完成", type="primary", key="drawer_done"):
             st.rerun()
     if action:
         st.toast(

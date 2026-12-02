@@ -13,6 +13,7 @@ import pandas as pd
 from streamlit_pivot import st_pivot_table
 from utils import charts, data
 from utils.components import STAGE_COLORS, card_header, card_menu, section_header
+from utils.localization import display_label
 from utils.formatting import money
 
 import streamlit as st
@@ -21,20 +22,20 @@ import streamlit as st
 KPI_HEIGHT = 112
 CHART_HEIGHT = 300
 DEALS_HEIGHT = 380
-WON_ACTION = ":material/check_circle: Mark as won"
-LOST_ACTION = ":material/cancel: Mark as lost"
+WON_ACTION = ":material/check_circle: 标记为赢单"
+LOST_ACTION = ":material/cancel: 标记为丢单"
 PIVOT_FIELDS = {
-    "account": "Account",
-    "stage": "Stage",
-    "owner": "Owner",
-    "source": "Source",
-    "plan": "Plan",
-    "region": "Region",
-    "created": "Created",
-    "close_date": "Expected close",
-    "amount": "Amount",
-    "weighted": "Weighted",
-    "probability": "Probability",
+    "account": "客户",
+    "stage": "销售阶段",
+    "owner": "负责人",
+    "source": "线索来源",
+    "plan": "套餐",
+    "region": "地区",
+    "created": "创建日期",
+    "close_date": "预计结单日期",
+    "amount": "金额",
+    "weighted": "加权金额",
+    "probability": "赢单概率",
 }
 
 st.session_state.setdefault("deal_overrides", {})
@@ -49,7 +50,7 @@ def handle_deal_action(table: pd.DataFrame) -> None:
     st.session_state.deal_overrides[deal_id] = stage
     account = table.at[deal_id, "account"]
     st.toast(
-        f"{account} moved to **{stage}**",
+        f"{account} 已标记为**{display_label(stage)}**",
         icon=":material/celebration:" if stage == "Closed won" else ":material/cancel:",
     )
 
@@ -58,35 +59,41 @@ def reset_deals() -> None:
     st.session_state.deal_overrides = {}
 
 
-@st.dialog("Explore deals", width="large", icon=":material/pivot_table_chart:")
+@st.dialog("销售机会数据透视", width="large", icon=":material/pivot_table_chart:")
 def explore_deals(deals: pd.DataFrame) -> None:
     hint = (
-        "Turn on **Show closed** to include won and lost deals. "
+        "开启**显示已关闭**可纳入已赢单和已丢单的机会。"
         if deals["stage"].isin(data.OPEN_STAGES).all()
         else ""
     )
     st.caption(
-        f"{len(deals)} deals from the table. {hint}"
-        "Click a cell to list the deals behind it."
+        f"表中共有 {len(deals)} 个销售机会。{hint}"
+        "点击单元格查看对应的销售机会。"
     )
     # A named index would show up as an extra pivot field, so drop it.
-    source = deals[list(PIVOT_FIELDS)].rename(columns=PIVOT_FIELDS)
+    source = deals[list(PIVOT_FIELDS)].copy()
+    for column in ("stage", "source", "plan", "region"):
+        source[column] = source[column].map(display_label)
+    source = source.rename(columns=PIVOT_FIELDS)
     st_pivot_table(
         source.reset_index(drop=True),
         key="deals_pivot",
-        rows=["Owner"],
-        columns=["Stage"],
-        values=["Amount", "Weighted"],
+        rows=["负责人"],
+        columns=["销售阶段"],
+        values=["金额", "加权金额"],
         number_format={
-            "Amount": "$,.0f",
-            "Weighted": "$,.0f",
-            "Probability": ".0%",
+            "金额": "$,.0f",
+            "加权金额": "$,.0f",
+            "赢单概率": ".0%",
         },
-        row_sort={"by": "value", "direction": "desc", "value_field": "Weighted"},
-        sorters={"Stage": data.STAGES, "Plan": data.PLANS},
-        filter_fields=["Source", "Plan", "Region"],
+        row_sort={"by": "value", "direction": "desc", "value_field": "加权金额"},
+        sorters={
+            "销售阶段": list(map(display_label, data.STAGES)),
+            "套餐": list(map(display_label, data.PLANS)),
+        },
+        filter_fields=["线索来源", "套餐", "地区"],
         conditional_formatting=[
-            {"type": "data_bars", "apply_to": ["Weighted"], "fill": "gradient"}
+            {"type": "data_bars", "apply_to": ["加权金额"], "fill": "gradient"}
         ],
         export_filename="nimbus_deals",
         max_height=520,
@@ -94,13 +101,13 @@ def explore_deals(deals: pd.DataFrame) -> None:
 
 
 actions = section_header(
-    "Pipeline health",
-    help="Sales opportunities from the CRM, refreshed every 15 minutes.",
+    "销售管道概况",
+    help="来自 CRM 的销售机会，每 15 分钟更新。",
     sql="pipeline",
 )
 if st.session_state.deal_overrides:
     actions.button(
-        f"Undo {len(st.session_state.deal_overrides)} changes",
+        f"撤销 {len(st.session_state.deal_overrides)} 项更改",
         icon=":material/undo:",
         type="tertiary",
         on_click=reset_deals,
@@ -112,16 +119,16 @@ kpi_row = st.container()
 bookings_col, quota_col = st.columns([3, 2])
 with bookings_col.container(border=True, height="stretch"):
     controls = card_header(
-        "Bookings by month",
-        "Closed-won value. The current month is projected from its pace so far.",
+        "月度签单额",
+        "按月汇总赢单金额，并按本月至今的进度预测全月签单额。",
         certified=True,
     )
     card_menu(controls, "bookings")
     bookings_slot = st.skeleton(height=CHART_HEIGHT)
 with quota_col.container(border=True, height="stretch"):
     controls = card_header(
-        "Quarter bookings",
-        "Closed-won value against this quarter's quota",
+        "季度签单额",
+        "本季度赢单金额与季度目标对比",
         certified=True,
     )
     card_menu(controls, "quota")
@@ -130,35 +137,35 @@ with quota_col.container(border=True, height="stretch"):
 flow_col, funnel_col = st.columns([3, 2])
 with flow_col.container(border=True, height="stretch"):
     controls = card_header(
-        "Pipeline flow",
-        "Deal value from lead source, through plan, to outcome",
+        "销售机会流向",
+        "按线索来源、套餐和结果展示机会金额",
         certified=True,
     )
     card_menu(controls, "pipeline_flow")
     flow_slot = st.skeleton(height=CHART_HEIGHT)
 with funnel_col.container(border=True, height="stretch"):
     controls = card_header(
-        "Stage conversion", "Deals that reached each stage", certified=True
+        "阶段转化", "到达各销售阶段的机会数量", certified=True
     )
     card_menu(controls, "stage_funnel")
     funnel_slot = st.skeleton(height=CHART_HEIGHT)
 
 owner_col, deals_col = st.columns([2, 3])
 with owner_col.container(border=True, height="stretch"):
-    card_header("Open pipeline by owner", "Click a bar to filter the deals")
+    card_header("各负责人进行中的机会金额", "点击条形筛选销售机会")
     owner_slot = st.skeleton(height=DEALS_HEIGHT)
 with deals_col.container(border=True, height="stretch"):
     controls = card_header(
-        "Deals", "Open deals first, then recent closes. Close a deal from its row menu."
+        "销售机会", "优先显示进行中的机会。可在行菜单中标记赢单或丢单。"
     )
     open_pivot = controls.button(
-        "Pivot",
+        "数据透视",
         icon=":material/pivot_table_chart:",
-        help="Explore these deals in a pivot table",
+        help="在数据透视表中分析这些销售机会",
     )
     # Left-aligned so the dataframe's hover toolbar can't cover the toggle.
     with st.container(horizontal=True, vertical_alignment="center"):
-        show_closed = st.toggle("Show closed", value=False, key="show_closed")
+        show_closed = st.toggle("显示已关闭", value=False, key="show_closed")
         owner_badge = st.empty()
     deals_slot = st.skeleton(height=DEALS_HEIGHT)
 
@@ -183,31 +190,31 @@ with kpi_row, st.skeleton(height=KPI_HEIGHT):
     }
     with st.container(horizontal=True):
         st.metric(
-            "Open pipeline :green[:material/verified:]",
+            "进行中机会金额 :green[:material/verified:]",
             money(open_deals["amount"].sum()),
-            f"{len(open_deals)} deals",
+            f"{len(open_deals)} 个销售机会",
             icon=":material/account_tree:",
             **kpi,
         )
         st.metric(
-            "Weighted forecast :green[:material/verified:]",
+            "加权预测金额 :green[:material/verified:]",
             money(open_deals["weighted"].sum()),
-            f"{open_deals['weighted'].sum() / max(open_deals['amount'].sum(), 1):.0%} of pipeline",
+            f"占进行中机会金额的 {open_deals['weighted'].sum() / max(open_deals['amount'].sum(), 1):.0%}",
             icon=":material/query_stats:",
-            help="Open deal value weighted by each stage's win probability.",
+            help="将进行中机会的金额按所在阶段的赢单概率加权。",
             **kpi,
         )
         st.metric(
-            "Win rate :green[:material/verified:]",
+            "赢单率 :green[:material/verified:]",
             f"{win_rate:.0%}",
-            f"{len(won)} of {len(closed)} closed",
+            f"已关闭的 {len(closed)} 单中赢单 {len(won)} 单",
             icon=":material/handshake:",
             **kpi,
         )
         st.metric(
-            "Avg. sales cycle",
-            f"{cycle:.0f} days" if pd.notna(cycle) else "–",
-            "created to closed won",
+            "平均销售周期",
+            f"{cycle:.0f} 天" if pd.notna(cycle) else "–",
+            "从创建到赢单",
             icon=":material/schedule:",
             **kpi,
         )
@@ -217,7 +224,7 @@ bookings_slot.echarts_chart(
         data.bookings_by_month(deals, filters.months), data.milestones(filters)
     ),
     height=CHART_HEIGHT,
-    alt="Closed-won bookings per month, with the current month's projection",
+    alt="月度赢单金额及本月预测",
 )
 
 quarter_start = pd.Timestamp(date.today()).to_period("Q").start_time.date()
@@ -231,18 +238,18 @@ quota_slot.echarts_chart(
         quarter_bookings, quarterly_quota, pace=days_elapsed / quarter_days * 100
     ),
     height=CHART_HEIGHT,
-    alt="Quarter-to-date bookings as a share of quota",
+    alt="本季度签单额占季度目标的比例",
 )
 
 flow_slot.echarts_chart(
     charts.pipeline_flow(deals),
     height=CHART_HEIGHT,
-    alt="Deal value flowing from lead source through plan to won, open, or lost",
+    alt="按线索来源、套餐及结果统计的销售机会金额",
 )
 funnel_slot.echarts_chart(
     charts.stage_funnel(deals),
     height=CHART_HEIGHT,
-    alt="Funnel of deals reaching each sales stage",
+    alt="显示各销售阶段机会数量的漏斗图",
 )
 
 owner_totals = (open_deals.groupby("owner")["amount"].sum() / 1_000).sort_values()
@@ -250,7 +257,7 @@ owner_event = owner_slot.echarts_chart(
     charts.pipeline_by_owner(owner_totals),
     on_select="rerun",
     height=DEALS_HEIGHT,
-    alt="Open pipeline value per account executive",
+    alt="按负责人统计的进行中机会金额",
 )
 selected_owners = [
     owner_totals.index[index]
@@ -274,7 +281,10 @@ table = table.assign(
         index=table.index,
         dtype=object,
     ),
-    stage=table["stage"].map(lambda stage: [stage]),
+    stage=table["stage"].map(lambda stage: [display_label(stage)]),
+    source=table["source"].map(display_label),
+    plan=table["plan"].map(display_label),
+    region=table["region"].map(display_label),
 )[
     [
         "actions",
@@ -301,26 +311,26 @@ deals_slot.dataframe(
             on_click=handle_deal_action,
             args=(table,),
         ),
-        "account": st.column_config.TextColumn("Account", pinned=True),
+        "account": st.column_config.TextColumn("客户", pinned=True),
         "stage": st.column_config.MultiselectColumn(
-            "Stage",
-            options=data.STAGES,
+            "销售阶段",
+            options=list(map(display_label, data.STAGES)),
             color=[STAGE_COLORS[stage] for stage in data.STAGES],
         ),
-        "amount": st.column_config.NumberColumn("Amount", format="$%,d"),
+        "amount": st.column_config.NumberColumn("金额", format="$%,d"),
         "probability": st.column_config.ProgressColumn(
-            "Probability", min_value=0, max_value=1, format="percent"
+            "赢单概率", min_value=0, max_value=1, format="percent"
         ),
-        "weighted": st.column_config.NumberColumn("Weighted", format="$%,d"),
+        "weighted": st.column_config.NumberColumn("加权金额", format="$%,d"),
         "close_date": st.column_config.DateColumn(
-            "Expected close", format="MMM D, YYYY"
+            "预计结单日期", format="YYYY-MM-DD"
         ),
-        "owner": st.column_config.TextColumn("Owner"),
-        "source": st.column_config.TextColumn("Source"),
-        "plan": st.column_config.TextColumn("Plan"),
-        "region": st.column_config.TextColumn("Region"),
+        "owner": st.column_config.TextColumn("负责人"),
+        "source": st.column_config.TextColumn("线索来源"),
+        "plan": st.column_config.TextColumn("套餐"),
+        "region": st.column_config.TextColumn("地区"),
     },
     hide_index=True,
     height=DEALS_HEIGHT,
-    alt="Sales deals with stage, value, and expected close date",
+    alt="各销售机会的阶段、金额和预计结单日期",
 )

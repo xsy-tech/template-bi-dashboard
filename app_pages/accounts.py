@@ -13,6 +13,7 @@ from datetime import date, timedelta
 import pandas as pd
 from streamlit_pivot import st_pivot_table
 from utils import charts, data
+from utils.localization import display_label
 from utils.components import (
     STATUS_ICONS,
     account_columns,
@@ -31,46 +32,52 @@ TABLE_HEIGHT = 460
 # The pivot only handles scalar columns, so list-valued fields such as
 # products and the MRR trend are left out.
 PIVOT_FIELDS = {
-    "name": "Account",
-    "region": "Region",
-    "industry": "Industry",
-    "plan": "Plan",
-    "status": "Status",
-    "owner": "Owner",
-    "customer_since": "Customer since",
-    "renewal_date": "Renewal",
+    "name": "客户",
+    "region": "地区",
+    "industry": "行业",
+    "plan": "套餐",
+    "status": "状态",
+    "owner": "负责人",
+    "customer_since": "开始合作日期",
+    "renewal_date": "续约日期",
     "mrr": "MRR",
-    "seats": "Seats",
-    "health": "Health",
+    "seats": "席位数",
+    "health": "健康度",
     "nps": "NPS",
 }
 
 
-@st.dialog("Explore accounts", width="large", icon=":material/pivot_table_chart:")
+@st.dialog("客户数据透视", width="large", icon=":material/pivot_table_chart:")
 def explore_accounts(accounts: pd.DataFrame) -> None:
     st.caption(
-        f"{len(accounts)} accounts matching the current filters. Drag fields between "
-        "rows, columns, and values, or click a cell to list the accounts behind it."
+        f"当前筛选条件下有 {len(accounts)} 个客户。可拖动字段调整行、列和值，"
+        "或点击单元格查看对应的客户。"
     )
     # A named index would show up as an extra pivot field, so drop it.
-    source = accounts[list(PIVOT_FIELDS)].rename(columns=PIVOT_FIELDS)
+    source = accounts[list(PIVOT_FIELDS)].copy()
+    for column in ("region", "industry", "plan", "status"):
+        source[column] = source[column].map(display_label)
+    source = source.rename(columns=PIVOT_FIELDS)
     st_pivot_table(
         source.reset_index(drop=True),
         key="accounts_pivot",
-        rows=["Region", "Industry"],
-        columns=["Plan"],
-        values=["MRR", "Health"],
-        aggregation={"MRR": "sum", "Health": "avg"},
+        rows=["地区", "行业"],
+        columns=["套餐"],
+        values=["MRR", "健康度"],
+        aggregation={"MRR": "sum", "健康度": "avg"},
         number_format={
             "MRR": "$,.0f",
-            "Health": ",.0f",
-            "Seats": ",.0f",
+            "健康度": ",.0f",
+            "席位数": ",.0f",
             "NPS": ",.0f",
         },
         show_subtotals=True,
         row_sort={"by": "value", "direction": "desc", "value_field": "MRR"},
-        sorters={"Plan": data.PLANS, "Status": data.STATUSES},
-        filter_fields=["Status", "Owner"],
+        sorters={
+            "套餐": list(map(display_label, data.PLANS)),
+            "状态": list(map(display_label, data.STATUSES)),
+        },
+        filter_fields=["状态", "负责人"],
         conditional_formatting=[
             {"type": "data_bars", "apply_to": ["MRR"], "fill": "gradient"}
         ],
@@ -82,26 +89,26 @@ def explore_accounts(accounts: pd.DataFrame) -> None:
 filters = data.current_filters()
 
 actions = section_header(
-    "Customer book",
-    help="Every account with its plan, revenue, health, and renewal date.",
+    "客户档案",
+    help="查看各客户的套餐、收入、健康度和续约日期。",
     sql="accounts",
 )
 
 with st.container(horizontal=True, vertical_alignment="center"):
     query = st.text_input(
-        "Search accounts",
+        "搜索客户",
         type="search",
-        placeholder="Search by account, owner, or industry",
+        placeholder="按客户名称、负责人或行业搜索",
         live=True,
         label_visibility="collapsed",
         key="account_search",
     )
     statuses = st.pills(
-        "Status",
+        "状态",
         data.STATUSES,
         selection_mode="multi",
         default=data.STATUSES[:3],
-        format_func=lambda status: f"{STATUS_ICONS[status]} {status}",
+        format_func=lambda status: f"{STATUS_ICONS[status]} {display_label(status)}",
         key="account_status",
         label_visibility="collapsed",
         width="content",
@@ -114,7 +121,13 @@ def matching_accounts(accounts: pd.DataFrame) -> pd.DataFrame:
     accounts = accounts[accounts["status"].isin(statuses or data.STATUSES)]
     if query:
         haystack = (
-            accounts["name"] + " " + accounts["owner"] + " " + accounts["industry"]
+            accounts["name"]
+            + " "
+            + accounts["owner"]
+            + " "
+            + accounts["industry"]
+            + " "
+            + accounts["industry"].map(display_label)
         )
         accounts = accounts[haystack.str.contains(query, case=False, regex=False)]
     return accounts
@@ -128,7 +141,7 @@ def export_csv() -> bytes:
 
 
 actions.download_button(
-    "Export",
+    "导出",
     export_csv,
     file_name="nimbus_accounts.csv",
     mime="text/csv",
@@ -141,23 +154,23 @@ scatter_col, renewals_col = st.columns([3, 2])
 scatter_card = scatter_col.container(border=True, height="stretch")
 with scatter_card:
     controls = card_header(
-        "Health vs. revenue",
-        "Bubble size shows seats. Use the select tool to filter the table.",
+        "健康度与收入",
+        "气泡大小表示席位数。使用图表的选区工具筛选客户。",
         certified=True,
     )
     card_menu(controls, "health_scatter")
 
 with renewals_col.container(border=True, height="stretch"):
-    renewals_controls = card_header("Upcoming renewals", "Next 90 days, soonest first")
+    renewals_controls = card_header("即将续约", "未来 90 天内，按续约日期升序排列")
     renewals_slot = st.skeleton(height=CARD_HEIGHT)
 
 with st.container(border=True):
-    table_controls = card_header("All accounts", "Sorted by MRR, largest first")
+    table_controls = card_header("全部客户", "按 MRR 从高到低排列")
     table_badge = table_controls.empty()
     open_pivot = table_controls.button(
-        "Pivot",
+        "数据透视",
         icon=":material/pivot_table_chart:",
-        help="Explore these accounts in a pivot table",
+        help="在数据透视表中分析这些客户",
     )
     table_slot = st.skeleton(height=TABLE_HEIGHT)
 
@@ -172,7 +185,7 @@ with scatter_card, st.skeleton(height=CARD_HEIGHT):
         # No key: a keyed chart would keep its brush indices when the search
         # changes the data, so they would point at different accounts.
         height=CARD_HEIGHT,
-        alt="Account health score against MRR by plan; most revenue sits in healthy accounts",
+        alt="按套餐区分客户的健康度与 MRR",
     )
 
 # Brush selections come back as indices into each plan's series.
@@ -183,7 +196,7 @@ for group in event.selection.selected:
 
 horizon = date.today() + timedelta(days=90)
 renewals = accounts[(accounts["renewal_date"] <= horizon) & (accounts["mrr"] > 0)]
-renewals_controls.badge(f"{len(renewals)} accounts", color="gray")
+renewals_controls.badge(f"{len(renewals)} 个客户", color="gray")
 renewal_table = account_table(renewals.sort_values("renewal_date"))[
     ["view", "name", "renewal_date", "mrr"]
 ]
@@ -192,19 +205,19 @@ renewals_slot.dataframe(
     column_config=account_columns(key="renewal_click"),
     hide_index=True,
     height=CARD_HEIGHT,
-    alt="Accounts renewing in the next 90 days",
+    alt="未来 90 天内续约的客户",
 )
 open_clicked_account(renewal_table, "renewal_click")
 
 table_accounts = accounts.loc[brushed] if brushed else accounts
 if brushed:
     table_badge.badge(
-        f"Scatter selection · {len(table_accounts)} of {len(accounts)}",
+        f"图表选区 · {len(table_accounts)} / {len(accounts)} 个客户",
         icon=":material/select_all:",
         color="primary",
     )
 else:
-    table_badge.badge(f"{len(accounts)} accounts", color="gray")
+    table_badge.badge(f"{len(accounts)} 个客户", color="gray")
 if open_pivot:
     explore_accounts(table_accounts)
 table = account_table(table_accounts.sort_values("mrr", ascending=False))
@@ -213,6 +226,6 @@ table_slot.dataframe(
     column_config=account_columns(key="account_click"),
     hide_index=True,
     height=TABLE_HEIGHT,
-    alt="All customer accounts",
+    alt="全部客户",
 )
 open_clicked_account(table, "account_click")

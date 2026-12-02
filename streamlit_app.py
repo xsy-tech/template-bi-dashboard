@@ -39,6 +39,7 @@ own queries.
 from pathlib import Path
 
 from utils import assistant, data
+from utils.localization import PAGE_TITLES, display_label, localize_controls
 
 import streamlit as st
 
@@ -58,17 +59,27 @@ page = st.navigation(
     [
         st.Page(
             "app_pages/overview.py",
-            title="Overview",
+            title=PAGE_TITLES["overview"],
             icon=":material/insights:",
             default=True,
         ),
-        st.Page("app_pages/accounts.py", title="Accounts", icon=":material/groups:"),
         st.Page(
-            "app_pages/pipeline.py", title="Pipeline", icon=":material/filter_alt:"
+            "app_pages/accounts.py",
+            title=PAGE_TITLES["accounts"],
+            icon=":material/groups:",
+            url_path="accounts",
+        ),
+        st.Page(
+            "app_pages/pipeline.py",
+            title=PAGE_TITLES["pipeline"],
+            icon=":material/filter_alt:",
+            url_path="pipeline",
         ),
     ],
     position="top",
 )
+
+localize_controls()
 
 
 def reset_filters() -> None:
@@ -79,6 +90,24 @@ def reset_filters() -> None:
     st.session_state.annotations = False
 
 
+period_labels = {period: f"{months} 个月" for period, months in data.PERIODS.items()}
+# Streamlit initializes bound widgets from the URL at the start of each run.
+# Upgrade older links to the current option labels before rendering widgets.
+upgraded_link = False
+for filter_key, labels in {
+    "period": period_labels,
+    "regions": {region: display_label(region) for region in data.REGIONS},
+    "plans": {plan: display_label(plan) for plan in data.PLANS},
+}.items():
+    values = st.query_params.get_all(filter_key)
+    localized = [labels.get(value, value) for value in values]
+    if localized != values:
+        st.query_params[filter_key] = localized
+        upgraded_link = True
+if upgraded_link:
+    st.rerun()
+
+
 # The entrypoint draws the page title and the global filters, so every page
 # shares them. The filter summary is filled in once the widgets have run.
 with st.container(horizontal=True, vertical_alignment="center"):
@@ -86,53 +115,56 @@ with st.container(horizontal=True, vertical_alignment="center"):
         st.title(page.title, icon=page.icon, anchor=False)
         summary = st.empty()
     st.button(
-        "Reset",
+        "重置",
         icon=":material/restart_alt:",
         type="tertiary",
         on_click=reset_filters,
-        help="Reset the period, filters, and annotations",
+        help="重置时间范围、筛选条件和图表事件标注",
     )
     if st.button(
-        "Ask AI",
+        "问 AI",
         icon=":material/auto_awesome:",
-        help="Ask about this page, using the current filters",
+        help="根据当前筛选条件询问本页数据",
     ):
-        assistant.ask_ai_drawer(page.title)
+        assistant.ask_ai_drawer(page.url_path or "overview")
 
 with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
     st.segmented_control(
-        "Period",
+        "时间范围",
         list(data.PERIODS),
+        format_func=period_labels.__getitem__,
         default=data.DEFAULT_PERIOD,
         required=True,
         key="period",
         bind="query-params",
         label_visibility="collapsed",
     )
-    with st.popover("Filters", icon=":material/tune:"):
+    with st.popover("筛选", icon=":material/tune:"):
         st.pills(
-            "Regions",
+            "地区",
             data.REGIONS,
             selection_mode="multi",
+            format_func=display_label,
             key="regions",
-            help="Leave empty to include all regions.",
+            help="留空时包含所有地区。",
             bind="query-params",
         )
         st.pills(
-            "Plans",
+            "套餐",
             data.PLANS,
             selection_mode="multi",
+            format_func=display_label,
             key="plans",
-            help="Leave empty to include all plans.",
+            help="留空时包含所有套餐。",
             bind="query-params",
         )
-        st.caption("Filters are saved in the URL, so you can share the current view.")
+        st.caption("筛选条件随网址保存，可分享当前视图。")
     st.toggle(
-        "Annotations",
+        "事件标注",
         value=False,
         key="annotations",
         bind="query-params",
-        help="Mark product and pricing milestones on time-series charts.",
+        help="在时间序列图表中标记产品和定价事件。",
     )
 
 summary.caption(data.current_filters().describe())

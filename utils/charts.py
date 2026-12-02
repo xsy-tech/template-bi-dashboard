@@ -14,7 +14,7 @@ Streamlit's theme gives every ``visualMap`` the sequential palette, which
 would recolor the bubbles by size instead of by plan.
 
 Time-series charts draw milestone annotations and the forecast range on an
-extra, empty "Markers" series, so the dataset stays the chart's real data.
+extra, empty series, so the dataset stays the chart's real data.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ import pandas as pd
 
 from utils.data import PLANS, PRODUCTS, SOURCES, STAGES
 from utils.formatting import money
+from utils.localization import display_label
 
 _LEGEND_TOP = {
     "top": 0,
@@ -47,7 +48,7 @@ _HATCH = {
 
 
 def _month_labels(index: pd.Index) -> pd.Index:
-    return pd.DatetimeIndex(index).strftime("%b %y")
+    return pd.DatetimeIndex(index).strftime("%Y-%m")
 
 
 def _markers(
@@ -59,7 +60,7 @@ def _markers(
     It has an explicit color, so it doesn't take a palette slot from the data series.
     """
     series: dict[str, Any] = {
-        "name": "Markers",
+        "name": "事件标注",
         "type": "line",
         "data": [],
         "silent": True,
@@ -89,7 +90,7 @@ def _markers(
             "itemStyle": {"color": "rgba(142, 144, 162, 0.14)"},
             "label": {"color": _MARKER_GRAY, "position": "insideTop", "fontSize": 11},
             "data": [
-                [{"name": "Forecast", "xAxis": forecast[0]}, {"xAxis": forecast[1]}]
+                [{"name": "预测", "xAxis": forecast[0]}, {"xAxis": forecast[1]}]
             ],
         }
     return series
@@ -120,10 +121,11 @@ def mrr_growth(
     # but has no values, so it draws nothing.
     source = values.reindex(columns=PLANS).round(1).reset_index(drop=True)
     labels = _month_labels(combined.index)
-    source.insert(0, "month", labels)
+    source.insert(0, "月份", labels)
+    source = source.rename(columns=display_label)
     series = [
         {
-            "name": plan,
+            "name": display_label(plan),
             "type": "line",
             "stack": "mrr",
             "smooth": 0.35,
@@ -131,26 +133,26 @@ def mrr_growth(
             "lineStyle": {"width": 2},
             "areaStyle": {"opacity": 0.22},
             "emphasis": {"focus": "series"},
-            "encode": {"x": "month", "y": plan},
+            "encode": {"x": "月份", "y": display_label(plan)},
         }
         for plan in PLANS
     ]
-    legend = list(PLANS)
+    legend = list(map(display_label, PLANS))
     if year_earlier is not None and not share:
         total = year_earlier[list(active_plans)].sum(axis=1) / 1_000
         # Forecast months have no year-earlier value, so they stay empty.
-        source["Year earlier"] = total.reindex(combined.index).round(1).to_numpy()
+        source["上年同期"] = total.reindex(combined.index).round(1).to_numpy()
         series.append(
             {
-                "name": "Year earlier",
+                "name": "上年同期",
                 "type": "line",
                 "smooth": 0.35,
                 "showSymbol": False,
                 "lineStyle": {"width": 2, "type": "dashed"},
-                "encode": {"x": "month", "y": "Year earlier"},
+                "encode": {"x": "月份", "y": "上年同期"},
             }
         )
-        legend.append("Year earlier")
+        legend.append("上年同期")
     forecast_range = (
         (labels[len(monthly)], labels[-1]) if forecast is not None else None
     )
@@ -185,12 +187,12 @@ def bookings(
     source = (
         (monthly / 1_000)
         .round(1)
-        .rename(columns={"won": "Closed won", "projected": "Projected"})
+        .rename(columns={"won": "已赢单", "projected": "预测签单"})
         .reset_index(drop=True)
     )
     # Only the current month has a projection; empty values draw no bar.
-    source["Projected"] = source["Projected"].where(source["Projected"] > 0)
-    source.insert(0, "month", _month_labels(monthly.index))
+    source["预测签单"] = source["预测签单"].where(source["预测签单"] > 0)
+    source.insert(0, "月份", _month_labels(monthly.index))
     bar = {"type": "bar", "stack": "bookings", "barWidth": "62%"}
     return {
         "dataset": {"source": source},
@@ -199,7 +201,7 @@ def bookings(
             "axisPointer": {"type": "shadow"},
             "valueFormatter": "$%,.0fK",
         },
-        "legend": {**_LEGEND_TOP, "data": ["Closed won", "Projected"]},
+        "legend": {**_LEGEND_TOP, "data": ["已赢单", "预测签单"]},
         "grid": _GRID,
         "xAxis": {"type": "category", "axisTick": {"show": False}},
         "yAxis": {
@@ -208,12 +210,12 @@ def bookings(
             "splitLine": {"lineStyle": {"opacity": 0.6}},
         },
         "series": [
-            {**bar, "name": "Closed won", "encode": {"x": "month", "y": "Closed won"}},
+            {**bar, "name": "已赢单", "encode": {"x": "月份", "y": "已赢单"}},
             {
                 **bar,
-                "name": "Projected",
+                "name": "预测签单",
                 "itemStyle": {"opacity": 0.7, "decal": _HATCH},
-                "encode": {"x": "month", "y": "Projected"},
+                "encode": {"x": "月份", "y": "预测签单"},
             },
             _markers(milestones or []),
         ],
@@ -223,12 +225,12 @@ def bookings(
 def mrr_bridge(movements: dict[str, float]) -> dict[str, Any]:
     """Waterfall from starting to ending MRR, in $K."""
     steps = [
-        ("Start", movements["start"], "total"),
-        ("New", movements["new"], "increase"),
-        ("Expand", movements["expansion"], "increase"),
-        ("Contract", -movements["contraction"], "decrease"),
-        ("Churn", -movements["churn"], "decrease"),
-        ("End", movements["end"], "total"),
+        ("期初", movements["start"], "total"),
+        ("新增", movements["new"], "increase"),
+        ("扩容", movements["expansion"], "increase"),
+        ("缩减", -movements["contraction"], "decrease"),
+        ("流失", -movements["churn"], "decrease"),
+        ("期末", movements["end"], "total"),
     ]
     rows = []
     level = 0.0
@@ -245,14 +247,14 @@ def mrr_bridge(movements: dict[str, float]) -> dict[str, Any]:
         height = round(abs(value) / 1_000, 1)
         rows.append(
             {
-                "step": name,
-                "Base": round(base / 1_000, 1),
+                "变动类型": name,
+                "起始值": round(base / 1_000, 1),
                 # Each step fills only the column of its own kind.
                 "MRR": height if kind == "total" else None,
-                "Gain": height if kind == "increase" else None,
-                "Loss": height if kind == "decrease" else None,
+                "增加": height if kind == "increase" else None,
+                "减少": height if kind == "decrease" else None,
                 # Precomputed because labels can't apply a number format.
-                "change": money(value),
+                "变动金额": money(value),
             }
         )
 
@@ -266,12 +268,12 @@ def mrr_bridge(movements: dict[str, float]) -> dict[str, Any]:
         "show": True,
         "position": "top",
         "fontWeight": 500,
-        "formatter": "{@change}",
+        "formatter": "{@变动金额}",
     }
     return {
         "dataset": {"source": pd.DataFrame(rows)},
         "tooltip": {"trigger": "item"},
-        "legend": {**_LEGEND_TOP, "data": ["MRR", "Gain", "Loss"]},
+        "legend": {**_LEGEND_TOP, "data": ["MRR", "增加", "减少"]},
         "grid": {**_GRID, "top": 44},
         "xAxis": {
             "type": "category",
@@ -284,22 +286,22 @@ def mrr_bridge(movements: dict[str, float]) -> dict[str, Any]:
                 # Transparent spacer that lifts the floating bars. A series
                 # with an explicit color doesn't consume a palette slot.
                 **bar_style,
-                "name": "Base",
+                "name": "起始值",
                 "itemStyle": {"color": "transparent"},
                 "emphasis": {"disabled": True},
                 "tooltip": {"show": False},
                 "silent": True,
-                "encode": {"x": "step", "y": "Base"},
+                "encode": {"x": "变动类型", "y": "起始值"},
             },
             *(
                 {
                     **bar_style,
                     "name": name,
                     "label": label,
-                    "tooltip": {"formatter": "{b}: {@change}"},
-                    "encode": {"x": "step", "y": name},
+                    "tooltip": {"formatter": "{b}：{@变动金额}"},
+                    "encode": {"x": "变动类型", "y": name},
                 }
-                for name in ("MRR", "Gain", "Loss")
+                for name in ("MRR", "增加", "减少")
             ),
         ],
     }
@@ -314,8 +316,9 @@ def industry_mix(mrr_by_industry: pd.Series) -> dict[str, Any]:
     source = (
         (mrr_by_industry / 1_000)
         .round(1)
-        .rename("mrr")
-        .rename_axis("industry")
+        .rename(index=display_label)
+        .rename("MRR")
+        .rename_axis("行业")
         .reset_index()
     )
     return {
@@ -333,7 +336,7 @@ def industry_mix(mrr_by_industry: pd.Series) -> dict[str, Any]:
         },
         "series": [
             {
-                "name": "Industry",
+                "name": "行业",
                 "type": "pie",
                 "radius": ["58%", "80%"],
                 "center": ["50%", "42%"],
@@ -343,7 +346,7 @@ def industry_mix(mrr_by_industry: pd.Series) -> dict[str, Any]:
                 "selectedMode": "single",
                 "selectedOffset": 8,
                 "emphasis": {"scale": True, "scaleSize": 4},
-                "encode": {"itemName": "industry", "value": "mrr"},
+                "encode": {"itemName": "行业", "value": "MRR"},
             }
         ],
     }
@@ -353,11 +356,12 @@ def usage_heatmap(matrix: pd.DataFrame) -> dict[str, Any]:
     """Weekday by hour heatmap of product sessions."""
     # Category axes read numbers as positions, so the hours become labels.
     source = (
-        matrix.set_axis([f"{hour:02d}:00" for hour in matrix.columns], axis=1)
-        .rename_axis("weekday")
+        matrix.rename(index=display_label)
+        .set_axis([f"{hour:02d}:00" for hour in matrix.columns], axis=1)
+        .rename_axis("星期")
         .reset_index()
-        .melt(id_vars="weekday", var_name="hour", value_name="sessions")
-    )[["hour", "weekday", "sessions"]]
+        .melt(id_vars="星期", var_name="时段", value_name="会话数")
+    )[["时段", "星期", "会话数"]]
     return {
         "dataset": {"source": source},
         "tooltip": {"position": "top"},
@@ -375,7 +379,7 @@ def usage_heatmap(matrix: pd.DataFrame) -> dict[str, Any]:
             "axisLine": {"show": False},
         },
         "visualMap": {
-            "dimension": "sessions",
+            "dimension": "会话数",
             "min": 0,
             "max": int(matrix.to_numpy().max()) or 1,
             "orient": "horizontal",
@@ -384,15 +388,15 @@ def usage_heatmap(matrix: pd.DataFrame) -> dict[str, Any]:
             "itemHeight": 220,
             "itemWidth": 10,
             "calculable": False,
-            "text": ["More", "Fewer"],
+            "text": ["较多", "较少"],
         },
         "series": [
             {
-                "name": "Sessions",
+                "name": "会话数",
                 "type": "heatmap",
-                "encode": {"x": "hour", "y": "weekday", "value": "sessions"},
+                "encode": {"x": "时段", "y": "星期", "value": "会话数"},
                 "tooltip": {
-                    "formatter": "{@weekday} {@hour} UTC · {@sessions} sessions"
+                    "formatter": "{@星期} {@时段} UTC · {@会话数} 次会话"
                 },
                 "itemStyle": {"borderRadius": 3},
                 "emphasis": {
@@ -408,8 +412,8 @@ def account_mrr(history: pd.Series) -> dict[str, Any]:
     active = history[history > 0]
     if active.empty:
         active = history.tail(12)
-    source = active.round().rename("mrr").reset_index(drop=True).to_frame()
-    source.insert(0, "month", _month_labels(active.index))
+    source = active.round().rename("MRR").reset_index(drop=True).to_frame()
+    source.insert(0, "月份", _month_labels(active.index))
     return {
         "dataset": {"source": source},
         "tooltip": {**_AXIS_TOOLTIP, "valueFormatter": "$%,d"},
@@ -432,7 +436,7 @@ def account_mrr(history: pd.Series) -> dict[str, Any]:
                 "showSymbol": False,
                 "lineStyle": {"width": 2.5},
                 "areaStyle": {"opacity": 0.16},
-                "encode": {"x": "month", "y": "mrr"},
+                "encode": {"x": "月份", "y": "MRR"},
             }
         ],
     }
@@ -444,7 +448,7 @@ def product_adoption(account: list[int], plan_average: list[float]) -> dict[str,
         "tooltip": {},
         "legend": {"bottom": 0, "icon": "roundRect", "itemWidth": 10, "itemHeight": 10},
         "radar": {
-            "indicator": [{"name": product, "max": 100} for product in PRODUCTS],
+            "indicator": [{"name": display_label(product), "max": 100} for product in PRODUCTS],
             "radius": "66%",
             "center": ["50%", "46%"],
             "splitNumber": 4,
@@ -455,13 +459,13 @@ def product_adoption(account: list[int], plan_average: list[float]) -> dict[str,
                 "symbolSize": 6,
                 "data": [
                     {
-                        "name": "This account",
+                        "name": "当前客户",
                         "value": account,
                         "areaStyle": {"opacity": 0.28},
                         "lineStyle": {"width": 2},
                     },
                     {
-                        "name": "Plan average",
+                        "name": "套餐平均值",
                         "value": [round(v) for v in plan_average],
                         "areaStyle": {"opacity": 0.08},
                         "lineStyle": {"width": 1.5, "type": "dashed"},
@@ -479,7 +483,7 @@ def health_scatter(accounts: pd.DataFrame) -> dict[str, Any]:
         subset = accounts[accounts["plan"] == plan]
         series.append(
             {
-                "name": plan,
+                "name": display_label(plan),
                 "type": "scatter",
                 "data": [
                     {
@@ -487,7 +491,7 @@ def health_scatter(accounts: pd.DataFrame) -> dict[str, Any]:
                         "value": [int(health), float(mrr), int(seats)],
                         "symbolSize": max(8, min(28, 6 + seats**0.5)),
                         "tooltip": {
-                            "formatter": f"{name} · Health {int(health)} · {money(mrr)} MRR"
+                            "formatter": f"{name} · 健康度 {int(health)} · {money(mrr)} MRR"
                         },
                     }
                     for name, health, mrr, seats in zip(
@@ -514,7 +518,7 @@ def health_scatter(accounts: pd.DataFrame) -> dict[str, Any]:
             "feature": {
                 "brush": {
                     "type": ["rect", "clear"],
-                    "title": {"rect": "Select", "clear": "Clear"},
+                    "title": {"rect": "框选", "clear": "清除选区"},
                 }
             },
         },
@@ -526,7 +530,7 @@ def health_scatter(accounts: pd.DataFrame) -> dict[str, Any]:
         },
         "xAxis": {
             "type": "value",
-            "name": "Health score",
+            "name": "健康评分",
             "nameLocation": "middle",
             "nameGap": 28,
             "min": 0,
@@ -551,16 +555,19 @@ def stage_funnel(deals: pd.DataFrame) -> dict[str, Any]:
     order = STAGES[:5]
     ranks = deals["stage"].map(_stage_rank)
     source = pd.DataFrame(
-        {"stage": order, "deals": [(ranks >= rank).sum() for rank in range(len(order))]}
+        {
+            "销售阶段": list(map(display_label, order)),
+            "机会数": [(ranks >= rank).sum() for rank in range(len(order))],
+        }
     )
     return {
         "dataset": {"source": source},
         # Funnel tooltips leave named {@...} placeholders empty, so read the
         # deals column by position.
-        "tooltip": {"trigger": "item", "formatter": "{b}: {@[1]} deals"},
+        "tooltip": {"trigger": "item", "formatter": "{b}：{@[1]} 单"},
         "series": [
             {
-                "name": "Deals",
+                "name": "销售机会",
                 "type": "funnel",
                 "left": "4%",
                 "width": "92%",
@@ -576,13 +583,13 @@ def stage_funnel(deals: pd.DataFrame) -> dict[str, Any]:
                 "label": {
                     "show": True,
                     "position": "inside",
-                    "formatter": "{b}  ·  {@deals}",
+                    "formatter": "{b}  ·  {@机会数}",
                     "color": "#FFFFFF",
                     "textBorderWidth": 0,
                     "fontWeight": 500,
                 },
                 "itemStyle": {"borderWidth": 0, "borderRadius": 6},
-                "encode": {"itemName": "stage", "value": "deals"},
+                "encode": {"itemName": "销售阶段", "value": "机会数"},
             }
         ],
     }
@@ -598,7 +605,7 @@ def pipeline_flow(deals: pd.DataFrame) -> dict[str, Any]:
     """Sankey of deal value from lead source, through plan, to outcome."""
     outcome = deals["stage"].map(
         lambda s: (
-            "Won" if s == "Closed won" else "Lost" if s == "Closed lost" else "Open"
+            "已赢单" if s == "Closed won" else "已丢单" if s == "Closed lost" else "进行中"
         )
     )
     first = deals.groupby(["source", "plan"])["amount"].sum().reset_index()
@@ -609,14 +616,18 @@ def pipeline_flow(deals: pd.DataFrame) -> dict[str, Any]:
         .reset_index()
     )
     links = [
-        {"source": src, "target": dst, "value": round(value / 1_000, 1)}
+        {
+            "source": display_label(src),
+            "target": display_label(dst),
+            "value": round(value / 1_000, 1),
+        }
         for frame in (first, second)
         for src, dst, value in zip(
             frame.iloc[:, 0], frame.iloc[:, 1], frame["amount"], strict=True
         )
         if value > 0
     ]
-    nodes = [*SOURCES, *PLANS, "Won", "Open", "Lost"]
+    nodes = [*SOURCES, *PLANS, "已赢单", "进行中", "已丢单"]
     return {
         "tooltip": {"trigger": "item", "formatter": "{b}: ${c}K"},
         "series": [
@@ -632,7 +643,7 @@ def pipeline_flow(deals: pd.DataFrame) -> dict[str, Any]:
                 "emphasis": {"focus": "adjacency"},
                 "lineStyle": {"color": "gradient", "curveness": 0.5},
                 "itemStyle": {"borderRadius": 3},
-                "data": [{"name": node} for node in nodes],
+                "data": [{"name": display_label(node)} for node in nodes],
                 "links": links,
             }
         ],
@@ -670,7 +681,7 @@ def quota_gauge(bookings: float, quota: float, pace: float) -> dict[str, Any]:
                 "data": [
                     {
                         "value": round(attainment),
-                        "name": f"{money(bookings)} of {money(quota)} · pace {pace:.0f}%",
+                        "name": f"{money(bookings)} / {money(quota)} · 时间进度 {pace:.0f}%",
                     }
                 ],
             }
@@ -680,9 +691,9 @@ def quota_gauge(bookings: float, quota: float, pace: float) -> dict[str, Any]:
 
 def pipeline_by_owner(totals: pd.Series) -> dict[str, Any]:
     """Selectable horizontal bars of open pipeline (in $K) per account executive."""
-    source = totals.rename("pipeline").rename_axis("owner").reset_index()
-    source["label"] = (source["pipeline"] * 1_000).map(money)
-    source["pipeline"] = source["pipeline"].round()
+    source = totals.rename("机会金额").rename_axis("负责人").reset_index()
+    source["完整金额"] = (source["机会金额"] * 1_000).map(money)
+    source["机会金额"] = source["机会金额"].round()
     return {
         "dataset": {"source": source},
         "tooltip": {"trigger": "item"},
@@ -698,7 +709,7 @@ def pipeline_by_owner(totals: pd.Series) -> dict[str, Any]:
         },
         "series": [
             {
-                "name": "Open pipeline",
+                "name": "进行中机会金额",
                 "type": "bar",
                 "barWidth": "58%",
                 "selectedMode": "single",
@@ -710,9 +721,9 @@ def pipeline_by_owner(totals: pd.Series) -> dict[str, Any]:
                     }
                 },
                 "itemStyle": {"borderRadius": [0, 6, 6, 0]},
-                "label": {"show": True, "position": "right", "formatter": "{@label}"},
-                "tooltip": {"formatter": "{b}: {@label} open"},
-                "encode": {"x": "pipeline", "y": "owner"},
+                "label": {"show": True, "position": "right", "formatter": "{@完整金额}"},
+                "tooltip": {"formatter": "{b}：{@完整金额}"},
+                "encode": {"x": "机会金额", "y": "负责人"},
             }
         ],
     }

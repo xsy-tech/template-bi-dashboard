@@ -23,7 +23,7 @@ def money_md(value: float) -> str:
 
 def signed_pts(value: float) -> str | int:
     """Format a percentage-point change as a delta, using ``0`` when it rounds to zero."""
-    return f"{value:+.1f} pts" if round(value, 1) else 0
+    return f"{value:+.1f} 个百分点" if round(value, 1) else 0
 
 
 def change(current: float, previous: float) -> float:

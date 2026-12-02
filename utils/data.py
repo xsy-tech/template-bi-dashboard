@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 
 import streamlit as st
+from utils.localization import display_label
 
 # Simulates warehouse latency on the first (uncached) load so the skeleton
 # loading states are visible. Set to 0 when wiring up a real data source.
@@ -52,25 +53,25 @@ STAGE_PROBABILITY = {
     "Closed lost": 0.0,
 }
 
-_CSMS = ["Ava Chen", "Marcus Reid", "Priya Nair", "Jonas Berg", "Sofia Rossi"]
+_CSMS = ["陈欣", "李明远", "许佳宁", "周承宇", "罗晓晴"]
 _AES = [
-    "Diego Alvarez",
-    "Hannah Kim",
-    "Liam Walsh",
-    "Noor Haddad",
-    "Ethan Brooks",
-    "Mei Tanaka",
+    "何子航",
+    "金慧琳",
+    "林知远",
+    "韩若宁",
+    "孟亦川",
+    "田美琪",
 ]
 _NAME_PREFIXES = [
-    "Apex", "Bluefin", "Cobalt", "Driftwood", "Ember", "Fjordline", "Granite",
-    "Halcyon", "Ionix", "Juniper", "Keystone", "Lumora", "Meridian", "Novalis",
-    "Orchid", "Pinnacle", "Quartzite", "Redwood", "Solstice", "Tidewater",
-    "Umbra", "Vantage", "Willowmere", "Zephyr", "Aurora", "Basalt", "Cinder",
-    "Delta Nine", "Evergreen", "Foxglove",
+    "远峰", "蓝鳍", "钴蓝", "浮木", "星火", "峡湾", "磐石",
+    "晴川", "离子", "青柏", "基石", "明辉", "经纬", "新域",
+    "兰亭", "凌云", "石英", "红杉", "至阳", "潮汐",
+    "云影", "卓望", "柳湾", "微风", "极光", "玄岩", "余烬",
+    "九洲", "长青", "山花",
 ]  # fmt: skip
 _NAME_SUFFIXES = [
-    "Labs", "Health", "Logistics", "Systems", "Capital", "Retail", "Robotics",
-    "Media", "Foods", "Energy", "Analytics", "Bio",
+    "实验室", "医疗", "物流", "系统", "资本", "零售", "机器人",
+    "传媒", "食品", "能源", "数据", "生物",
 ]  # fmt: skip
 _PLAN_MRR_RANGE = {
     "Starter": (500, 2_000),
@@ -89,10 +90,10 @@ _REGION_UTC_OFFSET = {"North America": -6, "EMEA": 1, "APAC": 8, "LATAM": -3}
 # Product and pricing milestones that time-series charts can annotate, as the
 # number of months before the current month.
 _MILESTONES = [
-    (19, "Pro price change"),
-    (13, "EMEA launch"),
-    (7, "AI copilot GA"),
-    (2, "Usage billing"),
+    (19, "专业版调价"),
+    (13, "欧洲、中东和非洲上线"),
+    (7, "AI 助手正式发布"),
+    (2, "上线用量计费"),
 ]
 
 
@@ -111,12 +112,14 @@ class Filters:
 
     def describe(self) -> str:
         regions = (
-            "All regions"
-            if len(self.regions) == len(REGIONS)
-            else ", ".join(self.regions)
+            "所有地区" if len(self.regions) == len(REGIONS)
+            else "、".join(map(display_label, self.regions))
         )
-        plans = "all plans" if len(self.plans) == len(PLANS) else ", ".join(self.plans)
-        return f"{regions} · {plans} · last {self.months} months"
+        plans = (
+            "所有套餐" if len(self.plans) == len(PLANS)
+            else "、".join(map(display_label, self.plans))
+        )
+        return f"{regions} · {plans} · 最近 {self.months} 个月"
 
 
 def current_filters() -> Filters:
@@ -150,7 +153,7 @@ def milestones(filters: Filters) -> list[tuple[pd.Timestamp, str]]:
 
 
 def _account_names(rng: np.random.Generator, count: int) -> list[str]:
-    combos = [f"{p} {s}" for p in _NAME_PREFIXES for s in _NAME_SUFFIXES]
+    combos = [f"{p}{s}" for p in _NAME_PREFIXES for s in _NAME_SUFFIXES]
     return list(rng.choice(combos, size=count, replace=count > len(combos)))
 
 
@@ -337,21 +340,21 @@ def _generate_usage() -> pd.DataFrame:
 
 # Every loader is called inside an ``st.skeleton`` block, so its spinner text
 # labels the skeleton during a slow load instead of drawing a second indicator.
-@st.cache_data(ttl="1h", show_spinner="Loading the customer book...")
+@st.cache_data(ttl="1h", show_spinner="正在加载客户档案…")
 def load_book() -> tuple[pd.DataFrame, pd.DataFrame]:
     """Load customer accounts and their monthly MRR history."""
     time.sleep(SIMULATED_LATENCY_S)
     return _generate_book()
 
 
-@st.cache_data(ttl="15m", show_spinner="Loading deals...")
+@st.cache_data(ttl="15m", show_spinner="正在加载销售机会…")
 def load_deals() -> pd.DataFrame:
     """Load sales opportunities."""
     time.sleep(SIMULATED_LATENCY_S)
     return _generate_deals()
 
 
-@st.cache_data(ttl="1h", show_spinner="Loading product usage...")
+@st.cache_data(ttl="1h", show_spinner="正在加载产品使用数据…")
 def load_usage() -> pd.DataFrame:
     """Load product usage sessions by region, weekday, and hour."""
     time.sleep(SIMULATED_LATENCY_S)
