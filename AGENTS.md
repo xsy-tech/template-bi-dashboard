@@ -16,6 +16,8 @@ Run these commands from the repository root with a Python virtual environment ac
 - `python -m streamlit run streamlit_app.py` launches the dashboard locally. Open the URL printed in the terminal.
 - `python -m compileall -q streamlit_app.py app_pages utils` checks Python syntax without starting Streamlit.
 
+When the project requires a database, connect to an externally provisioned instance using the connection settings supplied for the environment. Do not install or start a database locally, including in a local container.
+
 ## Coding Style
 
 Use four-space indentation, `snake_case` for modules and functions, and `UPPER_SNAKE_CASE` for constants. Follow nearby type annotations. Keep page-specific layout in `app_pages/` and reuse shared helpers for filters, metrics, and formatting. The repository has no configured formatter or linter.
