@@ -12,11 +12,18 @@ Nimbus BI is a Streamlit revenue dashboard for a fictional SaaS company. `stream
 
 Run these commands from the repository root with a Python virtual environment active.
 
-- `python -m pip install -r requirements.txt` installs the dependencies, including the pinned Streamlit preview wheel used by the layout-first loading code.
-- `python -m streamlit run streamlit_app.py` launches the dashboard locally. Open the URL printed in the terminal.
+- `python -m pip install -r requirements.txt` installs the dependencies for Python 3.12.
+- `(cd config/development && python -m streamlit run ../../streamlit_app.py)` launches the dashboard locally. Open the URL printed in the terminal.
 - `python -m compileall -q streamlit_app.py app_pages utils` checks Python syntax without starting Streamlit.
 
 When the project requires a database, connect to an externally provisioned instance using the connection settings supplied for the environment. Do not install or start a database locally, including in a local container.
+
+## Deployment and Environment Configuration
+
+- Keep production container builds in the root `Dockerfile`. The image must start the app with the production profile, run as a non-root user, and report health through `/_stcore/health`. Keep `.dockerignore` aligned with the runtime files copied into the image.
+- Keep environment-specific defaults in `config/development/.streamlit/config.toml` and `config/production/.streamlit/config.toml`. Run Streamlit from the corresponding profile directory and keep shared theme settings in the app-level `.streamlit/config.toml`. Use development-only hot reload and detailed browser errors in the development profile.
+- Commit only non-sensitive defaults or placeholders. Inject credentials, database connection settings, and other environment-specific secrets at runtime. Keep local environment files and Streamlit secrets out of Git and the Docker build context.
+- Document local startup, image build and run commands, and the health check in `README.md`. Verify the documented local startup and the production container's health when changing deployment configuration.
 
 ## Coding Style
 
