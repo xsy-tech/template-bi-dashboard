@@ -2,6 +2,9 @@
 # Categorical palettes were checked with a CVD validator in both modes
 # (adjacent pairs; first three slots also pass all-pairs for scatter charts).
 
+[server]
+address = "0.0.0.0"
+
 [theme]
 font = "'Geist':https://fonts.googleapis.com/css2?family=Geist:wght@100..900&display=swap"
 headingFont = "'Geist':https://fonts.googleapis.com/css2?family=Geist:wght@100..900&display=swap"
